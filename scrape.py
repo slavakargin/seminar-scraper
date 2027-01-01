@@ -186,10 +186,21 @@ def upcoming_window(days=None):
 # Fetching
 # ---------------------------------------------------------------------------
 
+# URLs that answered 404 on this run (see fetch_page).
+MISSING_PAGES = set()
+
+
 def fetch_page(url):
     """Fetch a URL and return a BeautifulSoup object, or None on failure."""
     try:
         resp = requests.get(url, timeout=15)
+        if resp.status_code == 404:
+            # The server answered; the page just is not there.  Typical at
+            # the turn of a semester, before an organizer has created the
+            # new page.  This is "nothing scheduled", not an outage.
+            MISSING_PAGES.add(url)
+            print(f"  NOTE: {url} does not exist yet (404)")
+            return None
         resp.raise_for_status()
         return BeautifulSoup(resp.text, "html.parser")
     except Exception as e:
@@ -964,7 +975,10 @@ def get_upcoming_talks(days=None):
         try:
             soup = fetch_page(url)
             if soup is None:
-                health.append((name, "page could not be fetched"))
+                if url in MISSING_PAGES:
+                    health.append((name, "page does not exist yet (404)"))
+                else:
+                    health.append((name, "page could not be fetched"))
                 continue
 
             talks = parser(soup, url)
